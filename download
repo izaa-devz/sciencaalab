@@ -1,0 +1,262 @@
+import { useRef, useState, Suspense, useMemo } from 'react';
+import { Canvas, useFrame } from '@react-three/fiber';
+import { 
+  OrbitControls, 
+  Float, 
+  PerspectiveCamera, 
+  Stars,
+  ContactShadows,
+  Html
+} from '@react-three/drei';
+import * as THREE from 'three';
+import { Play, Pause, Info, Activity } from 'lucide-react';
+
+function Electron({ radius, speed, tilt, color }: { radius: number, speed: number, tilt: [number, number, number], color: string }) {
+  const meshRef = useRef<THREE.Mesh>(null);
+  
+  useFrame((state) => {
+    if (speed === 0) return;
+    const t = state.clock.getElapsedTime() * speed;
+    if (meshRef.current) {
+      const x = Math.cos(t) * radius;
+      const z = Math.sin(t) * radius;
+      
+      const pos = new THREE.Vector3(x, 0, z);
+      const euler = new THREE.Euler(...tilt);
+      pos.applyEuler(euler);
+      
+      meshRef.current.position.copy(pos);
+    }
+  });
+
+  return (
+    <group>
+      <mesh rotation={tilt}>
+        <torusGeometry args={[radius, 0.03, 16, 64]} />
+        <meshBasicMaterial color={color} opacity={0.3} transparent />
+      </mesh>
+      
+      <mesh ref={meshRef}>
+        <sphereGeometry args={[0.15, 16, 16]} />
+        <meshStandardMaterial 
+          color={color} 
+          emissive={color} 
+          emissiveIntensity={1} 
+        />
+      </mesh>
+    </group>
+  );
+}
+
+function Nucleus({ isPaused }: { isPaused: boolean }) {
+  const groupRef = useRef<THREE.Group>(null);
+  
+  const particles = useMemo(() => {
+    const temp = [];
+    for (let i = 0; i < 12; i++) {
+      const isProton = i % 2 === 0;
+      const phi = Math.acos(-1 + (2 * i) / 12);
+      const theta = Math.sqrt(12 * Math.PI) * phi;
+      const r = 0.4;
+      
+      temp.push({
+        position: [
+          r * Math.cos(theta) * Math.sin(phi),
+          r * Math.sin(theta) * Math.sin(phi),
+          r * Math.cos(phi)
+        ] as [number, number, number],
+        color: isProton ? '#ff4444' : '#888888'
+      });
+    }
+    return temp;
+  }, []);
+
+  useFrame((state) => {
+    if (groupRef.current) {
+      groupRef.current.rotation.y = state.clock.getElapsedTime() * 0.2;
+      
+      if (!isPaused) {
+        // Atomic vibration effect
+        const s = 0.02;
+        groupRef.current.position.x = Math.sin(state.clock.getElapsedTime() * 20) * s;
+        groupRef.current.position.y = Math.cos(state.clock.getElapsedTime() * 15) * s;
+        groupRef.current.position.z = Math.sin(state.clock.getElapsedTime() * 25) * s;
+      }
+    }
+  });
+
+  return (
+    <group ref={groupRef}>
+      {particles.map((p, i) => (
+        <mesh key={i} position={p.position}>
+          <sphereGeometry args={[0.3, 16, 16]} />
+          <meshStandardMaterial color={p.color} roughness={0.3} metalness={0.7} />
+        </mesh>
+      ))}
+    </group>
+  );
+}
+
+function EnergyField({ count = 1000, isPaused }: { count?: number, isPaused: boolean }) {
+  const pointsRef = useRef<THREE.Points>(null);
+  
+  const positions = useMemo(() => {
+    const pos = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) {
+      const r = 1 + Math.random() * 5;
+      const theta = Math.random() * Math.PI * 2;
+      const phi = Math.acos(2 * Math.random() - 1);
+      
+      pos[i * 3] = r * Math.sin(phi) * Math.cos(theta);
+      pos[i * 3 + 1] = r * Math.sin(phi) * Math.sin(theta);
+      pos[i * 3 + 2] = r * Math.cos(phi);
+    }
+    return pos;
+  }, [count]);
+
+  useFrame((state) => {
+    if (pointsRef.current && !isPaused) {
+      pointsRef.current.rotation.y = state.clock.getElapsedTime() * 0.1;
+      pointsRef.current.rotation.z = state.clock.getElapsedTime() * 0.05;
+      
+      // Pulse effect
+      const s = 1 + Math.sin(state.clock.getElapsedTime() * 2) * 0.05;
+      pointsRef.current.scale.set(s, s, s);
+    }
+  });
+
+  return (
+    <points ref={pointsRef}>
+      <bufferGeometry>
+        <bufferAttribute
+          attach="attributes-position"
+          count={positions.length / 3}
+          array={positions}
+          itemSize={3}
+        />
+      </bufferGeometry>
+      <pointsMaterial
+        size={0.05}
+        color="#4488ff"
+        transparent
+        opacity={0.4}
+        sizeAttenuation
+        blending={THREE.AdditiveBlending}
+      />
+    </points>
+  );
+}
+
+export default function Science3D() {
+  const [isPaused, setIsPaused] = useState(false);
+  const [showLabels, setShowLabels] = useState(true);
+
+  return (
+    <div className="w-full h-[500px] md:h-[600px] bg-[#050505] border-4 border-[#1a1a1a] shadow-[12px_12px_0px_0px_rgba(26,26,26,0.2)] relative overflow-hidden rounded-lg">
+      {/* Header */}
+      <div className="absolute top-4 left-4 z-10 pointer-events-none">
+        <div className="bg-[#1a1a1a] text-white px-4 py-2 border-l-4 border-red-500 mb-2 pointer-events-auto">
+          <h3 className="text-xl font-black uppercase tracking-tighter flex items-center gap-2">
+            <Activity className="w-5 h-5 text-red-500" />
+            MODELO ATÓMICO INTERACTIVO
+          </h3>
+        </div>
+      </div>
+
+      {/* Canvas Container */}
+      <div className="absolute inset-0 z-0">
+        <Canvas 
+          camera={{ position: [0, 0, 10], fov: 45 }}
+          style={{ width: '100%', height: '100%' }}
+        >
+          <color attach="background" args={['#050505']} />
+          <ambientLight intensity={0.5} />
+          <pointLight position={[10, 10, 10]} intensity={1} />
+          <pointLight position={[-10, -10, -10]} intensity={0.5} color="#4488ff" />
+          
+          <Suspense fallback={
+            <Html center>
+              <div className="text-white font-black uppercase tracking-widest animate-pulse">
+                Cargando Átomo...
+              </div>
+            </Html>
+          }>
+            <Float speed={2} rotationIntensity={0.5} floatIntensity={0.5}>
+              <Nucleus isPaused={isPaused} />
+              <EnergyField isPaused={isPaused} />
+              
+              <Electron 
+                radius={3} 
+                speed={isPaused ? 0 : 2} 
+                tilt={[Math.PI / 4, 0, 0]} 
+                color="#4488ff" 
+              />
+              <Electron 
+                radius={4} 
+                speed={isPaused ? 0 : 1.5} 
+                tilt={[0, Math.PI / 4, 0]} 
+                color="#00ff88" 
+              />
+              <Electron 
+                radius={5} 
+                speed={isPaused ? 0 : 1} 
+                tilt={[Math.PI / 4, Math.PI / 4, 0]} 
+                color="#ff00ff" 
+              />
+            </Float>
+            <Stars radius={100} depth={50} count={2000} factor={4} saturation={0} fade speed={1} />
+            <ContactShadows position={[0, -5, 0]} opacity={0.4} scale={10} blur={2} far={10} />
+          </Suspense>
+
+          <OrbitControls enableZoom={true} enablePan={false} minDistance={5} maxDistance={15} />
+        </Canvas>
+      </div>
+
+      {/* Legend */}
+      {showLabels && (
+        <div className="absolute top-4 right-4 z-10 bg-[#1a1a1a]/80 border border-white/10 p-4 text-white backdrop-blur-sm hidden sm:block">
+          <h4 className="text-[10px] font-black uppercase mb-2 border-b border-white/20 pb-1">Partículas</h4>
+          <div className="space-y-1">
+            <div className="flex items-center gap-2">
+              <div className="w-2 h-2 rounded-full bg-red-500" />
+              <span className="text-[8px] font-bold uppercase">Protón</span>
+            </div>
+            <div className="flex items-center gap-2">
+              <div className="w-2 h-2 rounded-full bg-gray-400" />
+              <span className="text-[8px] font-bold uppercase">Neutrón</span>
+            </div>
+            <div className="flex items-center gap-2">
+              <div className="w-2 h-2 rounded-full bg-blue-500" />
+              <span className="text-[8px] font-bold uppercase">Electrón</span>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Controls */}
+      <div className="absolute bottom-4 left-4 z-10 flex items-center gap-2">
+        <button 
+          onClick={() => setIsPaused(!isPaused)}
+          className="bg-white text-black px-4 py-2 font-black uppercase text-[10px] border-2 border-black shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none transition-all"
+        >
+          {isPaused ? 'Reanudar' : 'Pausar'}
+        </button>
+        <button 
+          onClick={() => setShowLabels(!showLabels)}
+          className="bg-[#1a1a1a] text-white p-2 border border-white/20 hover:bg-white hover:text-black transition-all"
+        >
+          <Info className="w-4 h-4" />
+        </button>
+      </div>
+
+      <div className="absolute bottom-4 right-4 z-10 text-right pointer-events-none">
+        <p className="text-[8px] font-black uppercase tracking-widest text-white/40">
+          Arrastra para rotar • Scroll para zoom
+        </p>
+      </div>
+
+      {/* Effects */}
+      <div className="absolute inset-0 pointer-events-none opacity-5 scanline" />
+    </div>
+  );
+}
